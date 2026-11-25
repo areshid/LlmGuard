@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>InvoiceTriageApi</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/LlmGuard/LlmGuard.csproj" />
+    <ProjectReference Include="../../src/LlmGuard.Evals/LlmGuard.Evals.csproj" />
+  </ItemGroup>
+</Project>

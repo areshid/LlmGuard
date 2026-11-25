@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/InvoiceTriageApi/InvoiceTriageApi.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/LlmGuard.Evals/LlmGuard.Evals.csproj" />
+    <Project Path="src/LlmGuard/LlmGuard.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LlmGuard.Tests/LlmGuard.Tests.csproj" />
+  </Folder>
+</Solution>
