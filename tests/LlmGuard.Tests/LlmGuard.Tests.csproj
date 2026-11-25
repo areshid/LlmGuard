@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/LlmGuard/LlmGuard.csproj" />
     <ProjectReference Include="../../src/LlmGuard.Evals/LlmGuard.Evals.csproj" />
+    <ProjectReference Include="../../src/LlmGuard.Redis/LlmGuard.Redis.csproj" />
   </ItemGroup>
 
   <ItemGroup>

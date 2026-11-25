@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>LlmGuard.Redis</RootNamespace>
+    <Description>Distributed multi-tenant token and USD budget store for LlmGuard backed by atomic Redis Lua scripts.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../LlmGuard/LlmGuard.csproj" />
+  </ItemGroup>
+</Project>

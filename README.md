@@ -115,6 +115,51 @@ Sample endpoints:
 
 ---
 
+## Distributed Multi-Tenant Budgets (`LlmGuard.Redis`)
+
+For horizontally scaled ASP.NET Core deployments, swap `InMemoryTokenBudgetStore` for `RedisTokenBudgetStore`:
+
+```csharp
+using LlmGuard.Redis;
+using StackExchange.Redis;
+
+var redis = await ConnectionMultiplexer.ConnectAsync("localhost:6379");
+var budgetStore = new RedisTokenBudgetStore(redis, new RedisBudgetOptions
+{
+    KeyPrefix = "prod:llmguard:budget",
+    TtlBuffer = TimeSpan.FromMinutes(1)
+});
+```
+
+Key design details:
+- **Zero float drift**: Cost is stored as integer **micro-USD** (`$1.00 = 1,000,000 micro-USD`) using `HINCRBY` instead of `HINCRBYFLOAT`.
+- **Atomic Lua accounting**: Token increment, cost increment, and first-write `PEXPIRE` execute in a single atomic Redis Lua script so keys never leak TTL across nodes.
+- **Deterministic window buckets**: All instances compute identical `{prefix}:{tenantId}:{bucketId}` keys from `TimeProvider` window boundaries.
+
+---
+
+## Middleware Overhead Benchmarks
+
+Measured with `BenchmarkDotNet v0.15.8` on **Apple M2, .NET 10.0.11 (Arm64 RyuJIT)** using an in-process zero-I/O `IChatClient` (`--job short`):
+
+| Pipeline Configuration | Mean | StdDev | Gen0 | Allocated |
+| :--- | ---: | ---: | ---: | ---: |
+| `Raw_IChatClient` (baseline) | 33.69 ns | 4.86 ns | 0.0229 | 192 B |
+| `Failover_Only` | 260.05 ns | 18.87 ns | 0.0877 | 736 B |
+| `Budgeted_Only` | 598.01 ns | 17.15 ns | 0.1011 | 848 B |
+| `ValidatedJson_Only` | 680.63 ns | 28.00 ns | 0.1316 | 1,104 B |
+| `FullPipeline_AllLayers` (all 4 layers) | **1,685.95 ns (~1.69 µs)** | 85.08 ns | 0.2327 | **1,952 B** |
+
+> End-to-end overhead across Telemetry + Multi-Tenant Budget + JSON/Domain Validation + Failover is **~1.69 microseconds** and **< 2 KB allocated per call** — negligible relative to typical 500–2,000 ms upstream LLM network calls.
+
+Reproduce locally:
+
+```bash
+dotnet run -c Release --project benchmarks/LlmGuard.Benchmarks -- --filter '*MiddlewareOverheadBenchmarks*' --job short
+```
+
+---
+
 ## Project Layout
 
 ```text
@@ -127,9 +172,12 @@ Sample endpoints:
 │   │   ├── Budget/                      # BudgetedChatClient, ITokenBudgetStore, InMemoryTokenBudgetStore, PricingCatalog
 │   │   ├── Telemetry/                   # TelemetryChatClient, LlmGuardDiagnostics (ActivitySource + Meter)
 │   │   └── Extensions/                  # ChatClientBuilder middleware extensions
+│   ├── LlmGuard.Redis/                  # Distributed RedisTokenBudgetStore (atomic Lua + integer micro-USD)
 │   └── LlmGuard.Evals/                  # EvalRunner + MarkdownEvalReporter
 ├── samples/
 │   └── InvoiceTriageApi/                # ASP.NET Core Minimal API with simulated chaos providers
+├── benchmarks/
+│   └── LlmGuard.Benchmarks/             # BenchmarkDotNet latency & allocation overhead suite
 └── tests/
     └── LlmGuard.Tests/                  # Deterministic xUnit tests using FakeTimeProvider & OTel listeners
 ```
