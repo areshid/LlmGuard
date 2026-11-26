@@ -115,6 +115,28 @@ Sample endpoints:
 
 ---
 
+## NativeAOT & Trimming Compatibility
+
+All library packages (`LlmGuard`, `LlmGuard.Evals`, `LlmGuard.Redis`) are built with `<IsAotCompatible>true</IsAotCompatible>` and `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` across `net8.0` and `net10.0`.
+
+For reflection-free NativeAOT deployments, pass a source-generated `JsonTypeInfo<T>` to `JsonOutputValidator<T>`:
+
+```csharp
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(InvoiceExtraction))]
+internal sealed partial class InvoiceJsonContext : JsonSerializerContext;
+
+var validator = new JsonOutputValidator<InvoiceExtraction>(
+    InvoiceJsonContext.Default.InvoiceExtraction,
+    invoice => Math.Abs((invoice.Subtotal + invoice.Tax) - invoice.Total) <= 0.01m
+        ? []
+        : [$"Arithmetic mismatch: {invoice.Subtotal} + {invoice.Tax} != {invoice.Total}."]);
+```
+
+The reflection-based `JsonSerializerOptions` constructor remains available for JIT apps and is explicitly annotated with `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so AOT builds emit clear compile-time diagnostics (`IL2026` / `IL3050`) if it is used inadvertently.
+
+---
+
 ## Distributed Multi-Tenant Budgets (`LlmGuard.Redis`)
 
 For horizontally scaled ASP.NET Core deployments, swap `InMemoryTokenBudgetStore` for `RedisTokenBudgetStore`:

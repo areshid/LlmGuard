@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <RootNamespace>LlmGuard.Redis</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
     <Description>Distributed multi-tenant token and USD budget store for LlmGuard backed by atomic Redis Lua scripts.</Description>
   </PropertyGroup>
 

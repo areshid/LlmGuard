@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LlmGuard;
 using LlmGuard.Budget;
 using LlmGuard.Evals;
@@ -20,6 +21,7 @@ var budgetOptions = new BudgetOptions
 };
 
 var invoiceValidator = new JsonOutputValidator<InvoiceExtraction>(
+    InvoiceJsonContext.Default.InvoiceExtraction,
     domainRules: invoice =>
     {
         var errors = new List<string>();
@@ -88,9 +90,9 @@ app.MapPost("/api/invoices/triage", async (InvoiceTriageRequest req, IChatClient
     try
     {
         var response = await client.GetResponseAsync(messages, options, ct);
-        var parsed = JsonSerializer.Deserialize<InvoiceExtraction>(
+        var parsed = JsonSerializer.Deserialize(
             JsonOutputValidator<InvoiceExtraction>.ExtractJson(response.Text),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            InvoiceJsonContext.Default.InvoiceExtraction);
 
         return Results.Ok(new
         {
@@ -145,6 +147,10 @@ public sealed record InvoiceExtraction(
     decimal Subtotal,
     decimal Tax,
     decimal Total);
+
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(InvoiceExtraction))]
+internal sealed partial class InvoiceJsonContext : JsonSerializerContext;
 
 /// <summary>
 /// Zero-key deterministic provider that simulates rate limits and recoverable JSON errors

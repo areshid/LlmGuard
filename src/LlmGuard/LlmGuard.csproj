@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <RootNamespace>LlmGuard</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
     <Description>Production reliability middleware for Microsoft.Extensions.AI: multi-provider failover, structured output validation with bounded repair retries, multi-tenant token/cost budgets, and OpenTelemetry diagnostics.</Description>
   </PropertyGroup>
 

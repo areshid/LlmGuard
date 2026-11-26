@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 
 namespace LlmGuard.Validation;
@@ -25,24 +27,50 @@ public interface IOutputValidator
 /// <summary>
 /// Validates that a model response parses into a strongly-typed JSON payload of type <typeparamref name="T"/>
 /// and satisfies optional domain/business invariants.
+/// Supports both reflection-free NativeAOT deserialization via <see cref="JsonTypeInfo{T}"/> and
+/// reflection-based <see cref="JsonSerializerOptions"/> for JIT applications.
 /// </summary>
 public sealed class JsonOutputValidator<T> : IOutputValidator where T : class
 {
+    private const string ReflectionAotMessage =
+        "Reflection-based JSON deserialization is not compatible with trimming or NativeAOT. " +
+        "Use the JsonOutputValidator(JsonTypeInfo<T>, ...) constructor with a System.Text.Json source-generated JsonSerializerContext.";
+
+    private readonly Func<string, T?> _deserialize;
     private readonly Func<T, IEnumerable<string>>? _domainRules;
-    private readonly JsonSerializerOptions _jsonOptions;
 
     public string Name { get; }
 
+    /// <summary>
+    /// NativeAOT- and trimming-safe constructor using a source-generated <see cref="JsonTypeInfo{T}"/>.
+    /// </summary>
+    public JsonOutputValidator(
+        JsonTypeInfo<T> jsonTypeInfo,
+        Func<T, IEnumerable<string>>? domainRules = null,
+        string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(jsonTypeInfo);
+        _deserialize = json => JsonSerializer.Deserialize(json, jsonTypeInfo);
+        _domainRules = domainRules;
+        Name = name ?? $"Json<{typeof(T).Name}>";
+    }
+
+    /// <summary>
+    /// Reflection-based convenience constructor for JIT applications.
+    /// </summary>
+    [RequiresUnreferencedCode(ReflectionAotMessage)]
+    [RequiresDynamicCode(ReflectionAotMessage)]
     public JsonOutputValidator(
         Func<T, IEnumerable<string>>? domainRules = null,
         JsonSerializerOptions? jsonOptions = null,
         string? name = null)
     {
-        _domainRules = domainRules;
-        _jsonOptions = jsonOptions ?? new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        var options = jsonOptions ?? new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
             PropertyNameCaseInsensitive = true
         };
+        _deserialize = json => DeserializeWithReflection(json, options);
+        _domainRules = domainRules;
         Name = name ?? $"Json<{typeof(T).Name}>";
     }
 
@@ -60,7 +88,7 @@ public sealed class JsonOutputValidator<T> : IOutputValidator where T : class
         T? parsed;
         try
         {
-            parsed = JsonSerializer.Deserialize<T>(json, _jsonOptions);
+            parsed = _deserialize(json);
         }
         catch (JsonException ex)
         {
@@ -105,4 +133,9 @@ public sealed class JsonOutputValidator<T> : IOutputValidator where T : class
 
         return trimmed;
     }
+
+    [RequiresUnreferencedCode(ReflectionAotMessage)]
+    [RequiresDynamicCode(ReflectionAotMessage)]
+    private static T? DeserializeWithReflection(string json, JsonSerializerOptions options) =>
+        JsonSerializer.Deserialize<T>(json, options);
 }

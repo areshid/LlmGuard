@@ -1,14 +1,19 @@
+using System.Text.Json.Serialization;
 using LlmGuard.Validation;
 using Microsoft.Extensions.AI;
 
 namespace LlmGuard.Tests;
 
+public sealed record PaymentSummary(string Currency, decimal Subtotal, decimal Tax, decimal Total);
+
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(PaymentSummary))]
+internal sealed partial class PaymentSummaryJsonContext : JsonSerializerContext;
+
 public sealed class ValidatedChatClientTests
 {
-    private sealed record PaymentSummary(string Currency, decimal Subtotal, decimal Tax, decimal Total);
-
     [Fact]
-    public async Task InvalidJsonAndDomainError_RepairsAutomaticallyAndAggregatesUsage()
+    public async Task SourceGeneratedJsonTypeInfo_RepairsInvalidJsonAndDomainErrorWithZeroReflection()
     {
         var inner = new FakeChatClient((messages, _, call, _) =>
         {
@@ -30,8 +35,9 @@ public sealed class ValidatedChatClientTests
             };
         });
 
-        var validator = new JsonOutputValidator<PaymentSummary>(p =>
-            p.Subtotal + p.Tax == p.Total ? [] : ["Subtotal + Tax must equal Total."]);
+        var validator = new JsonOutputValidator<PaymentSummary>(
+            PaymentSummaryJsonContext.Default.PaymentSummary,
+            p => p.Subtotal + p.Tax == p.Total ? [] : ["Subtotal + Tax must equal Total."]);
 
         var client = new ValidatedChatClient(inner, [validator], new ValidationOptions { MaxRepairAttempts = 2 });
 
@@ -50,8 +56,9 @@ public sealed class ValidatedChatClientTests
         var inner = new FakeChatClient((_, _, _, _) =>
             Task.FromResult(FakeChatClient.MakeResponse("""{"currency":"XXX","subtotal":10,"tax":1,"total":11}""")));
 
-        var validator = new JsonOutputValidator<PaymentSummary>(p =>
-            p.Currency == "USD" ? [] : [$"Unsupported currency '{p.Currency}'"]);
+        var validator = new JsonOutputValidator<PaymentSummary>(
+            PaymentSummaryJsonContext.Default.PaymentSummary,
+            p => p.Currency == "USD" ? [] : [$"Unsupported currency '{p.Currency}'"]);
 
         var client = new ValidatedChatClient(inner, [validator], new ValidationOptions { MaxRepairAttempts = 1 });
 
@@ -60,5 +67,20 @@ public sealed class ValidatedChatClientTests
 
         Assert.Equal(2, ex.Attempts);
         Assert.Contains(ex.ValidationErrors, e => e.Contains("Unsupported currency"));
+    }
+
+    [Fact]
+    public async Task ReflectionFallbackConstructor_StillValidatesCorrectlyForJitApps()
+    {
+        var inner = new FakeChatClient((_, _, _, _) =>
+            Task.FromResult(FakeChatClient.MakeResponse("""{"currency":"USD","subtotal":50,"tax":5,"total":55}""")));
+
+        var validator = new JsonOutputValidator<PaymentSummary>(
+            p => p.Subtotal + p.Tax == p.Total ? [] : ["Bad sum"]);
+
+        var client = new ValidatedChatClient(inner, [validator]);
+        var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "parse")]);
+
+        Assert.Equal(1, response.AdditionalProperties?[LlmGuardContext.ValidationAttemptsKey]);
     }
 }
